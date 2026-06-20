@@ -1,0 +1,49 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hse_dwh_postgres
+    environment:
+      POSTGRES_DB: dwh_training
+      POSTGRES_USER: student_dwh
+      POSTGRES_PASSWORD: student_dwh
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U student_dwh -d dwh_training"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - hse_dwh_postgres_data:/var/lib/postgresql/data
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.12-alpine
+    container_name: hse_dwh_clickhouse
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: clickhouse
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "18123:8123"
+      - "19000:9000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "clickhouse-client",
+          "--user",
+          "default",
+          "--password",
+          "clickhouse",
+          "--query",
+          "select 1",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - hse_dwh_clickhouse_data:/var/lib/clickhouse
+
+volumes:
+  hse_dwh_postgres_data:
+  hse_dwh_clickhouse_data:

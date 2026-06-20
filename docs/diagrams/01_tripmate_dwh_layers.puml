@@ -1,0 +1,50 @@
+@startuml 01_tripmate_dwh_layers
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+title TripMate DWH: слоистая загрузка и роли инструментов
+
+actor "TripMate" as tripmate
+cloud "S3 landing\nas-is: current snapshot files\ntarget: immutable batch + manifest" as s3
+component "Airflow\norchestration, retries, SLA" as airflow
+component "Python/boto3/DB connector\nS3 -> RAW ingestion" as python
+component "dbt\nSQL models, tests, docs" as dbt
+actor "DDS users" as dds_users
+actor "BI users" as bi_users
+
+rectangle "Relational DWH" as dwh {
+  database "etl.load_batch\netl.file_registry\netl.dq_issue" as ctl
+  database "RAW/ODS\nappend-only source rows\nfile/batch lineage" as raw
+  database "STG\ntyped rows, validation, dedup" as stg
+  database "DDS\ndimensions, SCD2, facts\nuser-queryable" as dds
+  database "MART\ncertified analytical marts" as mart
+}
+
+tripmate --> s3 : daily files
+s3 --> airflow : sensor / readiness check
+airflow --> python : run ingestion task
+python --> raw : append immutable RAW batch
+python --> ctl : register batch/file metadata
+raw --> stg : dbt normalization, validation, dedup
+stg --> dds : dbt SCD2 + facts
+stg --> ctl : DQ issues
+raw --> ctl : row counts, checksums
+dbt --> stg : build STG models
+dbt --> dds : build DDS models
+dbt --> mart : build MART models
+ctl ..> airflow : statuses, alerts, rerun decisions
+mart --> bi_users : dashboards / reports
+dds --> dds_users : direct DDS access
+
+note right of s3
+As-is: TripMate может перезаписывать current S3 path.
+Target после встречи: immutable batch prefixes,
+manifest, checksum, row count, schema version.
+end note
+
+note right of raw
+DWH сохраняет каждое прочитанное состояние
+как immutable RAW batch даже до исправления S3-процесса.
+end note
+
+@enduml

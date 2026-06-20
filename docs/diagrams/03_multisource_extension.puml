@@ -1,0 +1,91 @@
+@startuml 03_multisource_extension
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+title Подключение второго источника: source-specific ingestion -> conformed DDS
+
+cloud "TripMate S3" as tm_s3
+cloud "New source landing" as ns_s3
+
+rectangle "Source-specific RAW/STG" as source_specific {
+  database "raw.tripmate_*\nstg.tripmate_*" as tm_raw_stg
+  database "raw.source2_*\nstg.source2_*" as ns_raw_stg
+}
+
+rectangle "Canonical / Normalization" as canonical {
+  database "canonical_city" as c_city
+  database "canonical_hotel" as c_hotel
+  database "canonical_user" as c_user
+  database "canonical_booking_event" as c_booking
+}
+
+rectangle "MDM / Identity Resolution" as mdm {
+  database "mdm.source_city_xref" as x_city
+  database "mdm.source_hotel_xref" as x_hotel
+  database "mdm.source_user_xref" as x_user
+  database "mdm.source_booking_xref" as x_booking
+  database "mdm.match_rule\nmdm.golden_record_rule" as rules
+}
+
+rectangle "Conformed DDS" as dds {
+  database "dds.dim_city" as d_city
+  database "dds.dim_hotel_scd2" as d_hotel
+  database "dds.dim_user" as d_user
+  database "dds.fact_booking_event" as f_booking
+}
+
+database "MART\nunified reports across sources" as mart
+actor "Analysts" as analysts
+
+tm_s3 --> tm_raw_stg
+ns_s3 --> ns_raw_stg
+
+tm_raw_stg --> c_city
+ns_raw_stg --> c_city
+
+tm_raw_stg --> c_hotel
+ns_raw_stg --> c_hotel
+
+tm_raw_stg --> c_booking
+ns_raw_stg --> c_booking
+tm_raw_stg ..> c_user : user candidate from booking payload, if available
+ns_raw_stg --> c_user
+
+c_city --> x_city : source key -> city_rk
+c_hotel --> x_hotel : source key -> hotel_rk
+c_user --> x_user : source key -> user_rk
+c_booking --> x_booking : source key -> booking_rk
+rules ..> x_city
+rules ..> x_hotel
+rules ..> x_user
+rules ..> x_booking
+
+x_city --> d_city : resolved key
+x_hotel --> d_hotel : resolved key
+x_user --> d_user : resolved key
+x_booking --> f_booking : resolved key
+c_city --> d_city : canonical attributes
+c_hotel --> d_hotel : canonical attributes + SCD2 changes
+c_user --> d_user : canonical attributes / protected PII
+c_booking --> f_booking : canonical booking events
+
+d_city --> mart
+d_hotel --> mart
+d_user --> mart
+f_booking --> mart
+mart --> analysts
+
+note right of mdm
+Нельзя напрямую использовать идентификаторы источника
+как корпоративные DWH-идентификаторы.
+Нужны source_system_cd + source key + DWH retained key.
+Неуверенные matches уходят в очередь review/exception.
+end note
+
+note bottom of c_user
+Контроль user data: минимизация PII,
+hash/mask external IDs, access control,
+отдельные правила matching пользователей.
+end note
+
+@enduml

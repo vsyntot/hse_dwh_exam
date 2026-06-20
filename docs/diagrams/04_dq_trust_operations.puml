@@ -1,0 +1,49 @@
+@startuml 04_dq_trust_operations
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+title Контур доверия DWH: quality, lineage, SLA, incident process
+
+actor "Users" as users
+actor "Business owner" as business_owner
+actor "Data steward" as steward
+actor "Engineering owner" as eng_owner
+
+component "Airflow DAGs\nschedule, SLA, retries, alerts" as airflow
+component "dbt build / SQL pipeline\nDDS and MART build" as build
+component "dbt tests + SQL checks\nnot null, unique, FK, accepted values, freshness" as dq_tests
+database "etl.load_batch\netl.file_registry" as batch_meta
+database "etl.dq_issue" as dq_issue
+database "Certified MART/DDS datasets" as certified
+component "DQ / Freshness dashboard" as dq_dashboard
+component "Glossary + metric definitions" as glossary
+component "Incident process\nimpact, fix, backfill, postmortem" as incident
+component "Lineage\nBI metric -> MART -> DDS -> STG -> RAW -> source file" as lineage
+
+airflow --> build : run pipeline
+build --> batch_meta : load status, row counts, freshness
+batch_meta --> dq_tests : reconciliation inputs
+build --> dq_tests : models ready for checks
+dq_tests --> dq_issue : failed checks
+dq_tests --> certified : quality gate
+build --> certified : publish after successful gates
+certified --> users : trusted reports / DDS access
+certified --> lineage
+batch_meta --> lineage
+lineage --> dq_dashboard
+dq_issue --> dq_dashboard
+batch_meta --> dq_dashboard
+glossary --> users : metric meaning
+
+dq_dashboard --> users : visible quality status
+users --> incident : report suspicious data
+dq_issue --> incident : known issues
+incident --> steward : data quality ownership
+incident --> eng_owner : pipeline fixes / rerun / backfill
+incident --> business_owner : metric impact and acceptance
+business_owner --> glossary : approve definitions
+steward --> glossary : maintain definitions
+eng_owner --> airflow : fix pipeline / rerun
+incident --> dq_dashboard : status + postmortem
+
+@enduml

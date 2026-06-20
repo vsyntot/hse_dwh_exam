@@ -1,0 +1,102 @@
+@startuml 02_tripmate_dds_model
+skinparam shadowing false
+skinparam defaultFontName Arial
+hide circle
+title TripMate DDS: историчность, booking facts и метрики partner hotels
+
+entity "dds.dim_city" as dim_city {
+  * city_rk
+  --
+  source_system_cd
+  source_city_id
+  city attributes
+  active_flg / deleted_flg
+}
+
+entity "dds.dim_hotel_scd2" as dim_hotel {
+  * hotel_version_rk
+  --
+  hotel_rk
+  source_system_cd
+  source_hotel_id
+  city_rk
+  partner_flg
+  valid_from_dttm
+  valid_to_dttm
+  current_flg
+  attr_hash
+}
+
+entity "dds.fact_booking_event" as fact_event {
+  * booking_event_rk
+  --
+  source_booking_event_id
+  booking_rk
+  source_user_id / user_rk
+  hotel_rk
+  destination_city_rk
+  trip_start_dt
+  trip_end_dt
+  booking_status
+  booking_amount
+  booking_currency
+  event_dttm
+  event_version / event_sequence
+}
+
+entity "dds.fact_booking_current" as fact_current {
+  * booking_rk
+  --
+  latest_booking_event_rk
+  current_booking_status
+  current_amount
+  current_hotel_rk
+  current_destination_city_rk
+}
+
+entity "dds.fact_city_partner_hotels_daily" as partner_daily {
+  * report_dt
+  * city_rk
+  --
+  partner_hotel_cnt
+}
+
+entity "mart.dm_booking_partner_hotels_city_daily" as mart_daily {
+  * report_dt
+  * city_rk
+  * partner_hotel_cnt_bucket
+  --
+  booking_count
+  booking_event_count
+  booking_amount
+}
+
+dim_city ||--o{ dim_hotel : city_rk
+
+dim_city ||--o{ fact_event : destination_city_rk
+
+dim_hotel ..> fact_event : as-of join by hotel_rk + analysis_dt
+
+fact_event ||--o| fact_current : latest event per booking
+
+dim_city ||--o{ partner_daily : city/date partner count
+
+fact_current ..> mart_daily : aggregates booking_count
+fact_event ..> mart_daily : aggregates booking_event_count / selected events
+partner_daily ..> mart_daily : join by city_rk + report_dt
+
+note right of dim_hotel
+SCD2-версия hotel выбирается по условию:
+analysis_dt >= valid_from_dttm
+and analysis_dt < valid_to_dttm.
+analysis_dt = event_dttm, booking_created_dt
+или trip_start_dt по определению метрики.
+end note
+
+note bottom of mart_daily
+booking_count нельзя считать как все строки event fact.
+Использовать fact_booking_current, creation/confirmation event
+или count(distinct booking_rk). booking_event_count считается отдельно.
+end note
+
+@enduml

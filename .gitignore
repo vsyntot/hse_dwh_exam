@@ -1,0 +1,58 @@
+# OS and IDE
+.DS_Store
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+junit.xml
+htmlcov/
+*.log
+
+# Environments and secrets
+.env
+.env.*
+!.env.example
+.envrc
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Generated local data exports
+/exports/
+
+# Keep only the final DataLens workbook export in docs/results.
+/docs/results/*
+!/docs/results/hse_dwh.json
+
+# Local documents for project presentation.
+/docs/presentation/
+
+# dbt
+/dbt/target/
+/dbt/logs/
+/dbt/dbt_packages/
+/dbt/profiles.yml
+
+# Airflow local runtime
+/airflow/logs/
+/airflow/plugins/__pycache__/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Local operator-only instructions and planning drafts.
+# Keep local scratch agent state out of the repo, but commit shared agent docs.
+.agents/
+/docs/delivery/
+!/Экзамен по курсу Базы данных и хранилища данных 2026.docx
